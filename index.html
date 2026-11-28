@@ -239,6 +239,13 @@ h1, h2, h3, .names, .gnames, .lead, .steps time, .count b, .foot .bless, .foot .
 #gate.open { transform: scale(1.4); }
 #gate.open .lamp-img { animation: none; filter: none; }
 
+/* Guide for guests: a pulsing down arrow, and a slow scroll if nobody touches the page */
+.scroll-cue { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 59; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--gold); background: #FFFCF4; color: var(--gold-lo); font-size: 20px; line-height: 1; cursor: pointer; box-shadow: 0 8px 20px -10px rgba(58, 42, 30, 0.6); opacity: 0; pointer-events: none; transition: opacity 0.6s ease; }
+.scroll-cue.show { opacity: 1; pointer-events: auto; animation: cueBob 1.6s ease-in-out infinite; }
+.scroll-cue.hidden { opacity: 0; pointer-events: none; animation: none; }
+@keyframes cueBob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 6px); } }
+@media (prefers-reduced-motion: reduce) { .scroll-cue.show { animation: none; } }
+
 /* Music toggle */
 #music { position: fixed; z-index: 60; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--gold); background: radial-gradient(circle, #FFFCF4, #F1E2BF); color: var(--gold-lo); font-size: 20px; cursor: pointer; box-shadow: 0 8px 20px -10px rgba(58,42,30,0.6); }
 #music[aria-pressed="true"] { background: var(--gold-grad); color: #FFF8E8; }
@@ -379,6 +386,7 @@ h1, h2, h3, .names, .gnames, .lead, .steps time, .count b, .foot .bless, .foot .
 </div>
 </div>
 
+<button class="scroll-cue" id="scrollCue" aria-label="Scroll down">&#8964;</button>
 <canvas id="petals" aria-hidden="true"></canvas>
 <button id="music" aria-pressed="false" aria-label="Play music">♪</button>
 
@@ -510,7 +518,7 @@ h1, h2, h3, .names, .gnames, .lead, .steps time, .count b, .foot .bless, .foot .
   var gate = document.getElementById('gate');
   var lamp = document.getElementById('lampBtn');
   var opened = false;
-  function finish() { gate.hidden = true; document.body.classList.remove('locked'); leafMode = true; startReveals(); }
+  function finish() { gate.hidden = true; document.body.classList.remove('locked'); leafMode = true; startReveals(); startGuide(); }
   function openGate() {
     if (opened) return; opened = true;
     gate.classList.add('lit');
@@ -520,6 +528,35 @@ h1, h2, h3, .names, .gnames, .lead, .steps time, .count b, .foot .bless, .foot .
   document.body.classList.add('locked');
   lamp.addEventListener('click', function () { startMusic(); openGate(); });
   gate.addEventListener('click', function () { startMusic(); openGate(); });   // a tap anywhere opens the gate and starts the music
+
+  // Guide for guests: a slow scroll after a few seconds if nobody touches the page.
+  var cue = document.getElementById('scrollCue');
+  var guiding = false, guideTimer = null, guideRaf = null;
+  function stopGuide() {
+    guiding = false; clearTimeout(guideTimer); cancelAnimationFrame(guideRaf);
+    if (cue) cue.classList.add('hidden');
+  }
+  function startGuide() {
+    if (cue) cue.classList.add('show');
+    guideTimer = setTimeout(function () {
+      guiding = true;
+      var last = null, carry = 0;
+      function step(t) {
+        if (!guiding) return;
+        if (last === null) last = t;
+        carry += (t - last) * 0.045; last = t;          // about 45 px a second
+        var px = Math.floor(carry); carry -= px;
+        if (px) window.scrollBy(0, px);
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) { stopGuide(); return; }
+        guideRaf = requestAnimationFrame(step);
+      }
+      guideRaf = requestAnimationFrame(step);
+    }, 4000);
+    ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(function (ev) {
+      window.addEventListener(ev, stopGuide, { passive: true, once: true });
+    });
+  }
+  if (cue) cue.addEventListener('click', function () { stopGuide(); window.scrollBy({ top: window.innerHeight * 0.7, behavior: 'smooth' }); });
 
   // Scroll reveals and a little depth on the mandap.
   var revealsStarted = false;
